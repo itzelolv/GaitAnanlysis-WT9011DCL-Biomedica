@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Datos pesados / experimentales (mantener muestras ligeras en test_samples/)
+data/raw/*
+!data/raw/.gitkeep
+data/real_time_data/*
+!data/real_time_data/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Temporales del sistema
+*.pkl
+*.h5
+.DS_Store
+Thumbs.db
