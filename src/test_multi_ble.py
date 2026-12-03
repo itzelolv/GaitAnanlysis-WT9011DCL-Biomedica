@@ -12,7 +12,7 @@ else:
     sys.path.insert(0, str(RAIZ.parent))
 
 from src.config import PACKET_HEADER, PACKET_LEN, UUID_DATOS
-from src.sensor_ble import decodificar_paquete_wt9011
+from src.wt9011 import decodificar_paquete_wt9011
 
 
 async def escanear_sensores(timeout: float = 5.0) -> list[tuple[str, str]]:
