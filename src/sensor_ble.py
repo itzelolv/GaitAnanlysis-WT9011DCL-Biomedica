@@ -1,34 +1,14 @@
 import asyncio
-import struct
 import time
 from bleak import BleakClient, BleakScanner
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 try:
-    from src.config import DEVICE_NAME_PREFIX, FS, PACKET_HEADER, PACKET_LEN, UUID_DATOS
+    from src.config import DEVICE_NAME_PREFIX, FS, UUID_DATOS
+    from src.wt9011 import decodificar, decodificar_paquete_wt9011  
 except ImportError:
-    from config import DEVICE_NAME_PREFIX, FS, PACKET_HEADER, PACKET_LEN, UUID_DATOS
-
-
-def decodificar_paquete_wt9011(paquete: bytes) -> tuple[float, float, float, float, float, float] | None:
-    """
-    Decodifica un paquete de 20 bytes del sensor WitMotion WT9011DCL (encabezado 0x55 0x61).
-    Devuelve (ax, ay, az, gx, gy, gz) en [g] y [deg/s].
-    """
-    if len(paquete) != PACKET_LEN or paquete[0:2] != PACKET_HEADER:
-        return None
-
-    ax_raw, ay_raw, az_raw, gx_raw, gy_raw, gz_raw = struct.unpack("<6h", paquete[2:14])
-
-    ax = (ax_raw / 32768.0) * 16.0
-    ay = (ay_raw / 32768.0) * 16.0
-    az = (az_raw / 32768.0) * 16.0
-
-    gx = (gx_raw / 32768.0) * 2000.0
-    gy = (gy_raw / 32768.0) * 2000.0
-    gz = (gz_raw / 32768.0) * 2000.0
-
-    return (ax, ay, az, gx, gy, gz)
+    from config import DEVICE_NAME_PREFIX, FS, UUID_DATOS
+    from wt9011 import decodificar, decodificar_paquete_wt9011  
 
 
 class BLEScannerWorker(QThread):
@@ -116,26 +96,16 @@ class BLEStreamWorker(QThread):
             nonlocal t_inicio
             buffer_bytes.extend(data)
 
-            while len(buffer_bytes) >= PACKET_LEN:
-                idx = buffer_bytes.find(PACKET_HEADER)
-                if idx == -1:
-                    buffer_bytes.clear()
-                    break
-                if idx > 0:
-                    del buffer_bytes[:idx]
-                if len(buffer_bytes) < PACKET_LEN:
-                    break
+            muestras = decodificar(buffer_bytes)
+            if not muestras:
+                return
 
-                paquete = bytes(buffer_bytes[:PACKET_LEN])
-                del buffer_bytes[:PACKET_LEN]
-
-                muestra = decodificar_paquete_wt9011(paquete)
-                if muestra is not None:
-                    ahora = time.perf_counter()
-                    if t_inicio is None:
-                        t_inicio = ahora
-                    t_rel = round(ahora - t_inicio, 4)
-                    self.sample_received.emit((self.role, self.address, t_rel, *muestra))
+            ahora = time.perf_counter()
+            if t_inicio is None:
+                t_inicio = ahora
+            t_rel = round(ahora - t_inicio, 4)
+            for muestra in muestras:
+                self.sample_received.emit((self.role, self.address, t_rel, *muestra))
 
         async with BleakClient(self.address, timeout=10.0) as client:
             if not client.is_connected:
