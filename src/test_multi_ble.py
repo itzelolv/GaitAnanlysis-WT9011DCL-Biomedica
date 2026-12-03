@@ -81,18 +81,20 @@ async def leer_sensor(role: str, address: str, duracion: float, t_ref: float, co
 
 
 async def main():
-    # 1. Escanear primero para ver qué MACs aparecen
-    await escanear_sensores(timeout=5.0)
+    # 1. Escanear primero: devuelve [(nombre, mac), ...]
+    encontrados = await escanear_sensores(timeout=5.0)
 
-    # 2. Proner los sensores con MAC conocidas, despues del escaneo. Descomentar
+    if not encontrados:
+        print("\nNo hay sensores para probar. Fin.")
+        return
+
+    # 2. Usar los sensores escaneados (en vez de MACs hardcodeadas)
     sensores_a_probar = [
-        {"role": "pie", "address": "FA:81:12:D8:44:D0"},
-        # {"role": "pantorrilla", "address": "XX:XX:XX:XX:XX:XX"},
-        # {"role": "muslo", "address": "YY:YY:YY:YY:YY:YY"},
-        # {"role": "cintura", "address": "ZZ:ZZ:ZZ:ZZ:ZZ:ZZ"},
+        {"role": f"sensor_{i+1}", "address": mac}
+        for i, (_nombre, mac) in enumerate(encontrados)
     ]
 
-    duracion_prueba = 6.0  # segundos
+    duracion_prueba = 6.0
     t_ref = time.perf_counter()
     contadores = {}
 
