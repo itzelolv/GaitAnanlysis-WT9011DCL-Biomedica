@@ -20,8 +20,9 @@ PACKET_HEADER = b"\x55\x61"
 PACKET_LEN = 20
 
 # Roles anatómicos del protocolo de marcha (pie, pantorrilla, muslo, cintura)
-# Coloca la MAC conocida donde corresponda y deja None las que aún no conoces.
-# Podrás asignarlas/actualizarlas en tiempo de ejecución desde consola o GUI.
+
+# Colocar las direcciones de los sensores faltantes.
+
 SENSOR_ROLES = [
     {"role": "foot", "label": "Foot", "address": "FA:81:12:D8:44:D0"},
     {"role": "calf", "label": "Calf", "address": None},
@@ -30,22 +31,35 @@ SENSOR_ROLES = [
 ]
 
 # Compatibilidad con código previo que use un solo sensor por defecto
+#ah??? 
+
 DEFAULT_SENSOR_NAME = "WTSensor1"
 DEFAULT_SENSOR_ADDRESS = SENSOR_ROLES[0]["address"]
 
 
 # Parámetros de adquisición y segmentación
+# Revisar parámetros para el procesamiento 
+
 FS = 50                                             # Frecuencia de muestreo (Hz)
 WINDOW_SECONDS = 2                                  # Duración de ventana (s)
 WINDOW_SIZE = FS * WINDOW_SECONDS                   # 100 muestras
 OVERLAP = 0.5                                       # 50% de traslape
-STEP_SIZE = int(WINDOW_SIZE * (1 - OVERLAP))        # 50 muestras
-DISCARD_INITIAL_SECONDS = 1                         # Segundos descartados al inicio
+STEP_SIZE = int(WINDOW_SIZE * (1 - OVERLAP))        # 50 muestras                        
+DISCARD_INITIAL_SECONDS = 2                         # TAP + arranque
 DISCARD_INITIAL_SAMPLES = FS * DISCARD_INITIAL_SECONDS
+TAIL_SECONDS = 2                                    #TAP + freno
+TAIL_SAMPLES = FS * TAIL_SECONDS
 
 
 # Columnas esperadas y etiquetas
 SENSOR_COLS = ["ax", "ay", "az", "gx", "gy", "gz"]
-# Condiciones o patrones de marcha que definan en su protocolo
-# (Por ejemplo: marcha normal vs. marcha alterada / simulada, o distintas velocidades)
-PATRONES_MARCHA = ["normal", "alterada"]
+
+# Protocolo de analisis de la marcha
+CLASES = ["normal", "tandem", "puntillas"]
+VARIANTES = ["lenta", "comoda", "rapida"]        
+
+DURACION_TRIAL_S = 25              
+#DISTANCIA_PASARELA_M = 10.0        # ajusta a tu pasillo
+CALIBRACION_ESTATICA_S = 5
+
+SUJETO = "S01"
