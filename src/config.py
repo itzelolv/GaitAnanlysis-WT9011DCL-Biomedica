@@ -24,11 +24,13 @@ PACKET_LEN = 20
 # Colocar las direcciones de los sensores faltantes.
 
 SENSOR_ROLES = [
-    {"role": "foot", "label": "Foot", "address": "FA:81:12:D8:44:D0"},
-    {"role": "calf", "label": "Calf", "address": None},
-    {"role": "thigh", "label": "Thigh", "address": None},
-    {"role": "waist", "label": "Waist", "address": None},
+    {"role": "foot", "label": "Foot", "address": "D0:1C:1B:3A:EE:9D"},
+    {"role": "calf", "label": "Calf", "address": "DD:70:A7:9C:C7:0F"},
+    {"role": "thigh", "label": "Thigh", "address": "C9:06:7F:1C:AE:0D"},
+    {"role": "waist", "label": "Waist", "address": "FA:81:12:D8:44:D0"},
 ]
+
+
 
 # Compatibilidad con código previo que use un solo sensor por defecto
 #ah??? 
