@@ -150,7 +150,7 @@ async def identificar_sensor(mapeo: dict[str, str]) -> None:
 # ---------------- Prueba de conectividad simultánea ----------------
 async def leer_sensor(role: str, address: str, duracion: float, t_ref: float, contadores: dict):
     buffer = bytearray()
-    contadores[role] = {"muestras": 0, "conectado": False}
+    contadores[role] = {"muestras": 0, "conectado": False, "t_primera": None, "t_ultima": None}
 
     def on_data(_sender, data: bytearray):
         buffer.extend(data)
@@ -168,6 +168,10 @@ async def leer_sensor(role: str, address: str, duracion: float, t_ref: float, co
             muestra = decodificar_paquete_wt9011(paquete)
             if muestra is not None:
                 contadores[role]["muestras"] += 1
+                ahora = time.perf_counter()
+                if contadores[role]["t_primera"] is None:
+                    contadores[role]["t_primera"] = ahora
+                contadores[role]["t_ultima"] = ahora
                 ax, ay, az, gx, gy, gz = muestra
                 t_rel = time.perf_counter() - t_ref
                 if contadores[role]["muestras"] % 10 == 1:
@@ -233,7 +237,8 @@ async def probar_simultaneo(mapeo: dict[str, str]) -> None:
             continue
         c = contadores.get(role, {"muestras": 0, "conectado": False})
         if c["conectado"] and c["muestras"] > 0:
-            hz = c["muestras"] / DURACION_PRUEBA_S
+            dt = c["t_ultima"] - c["t_primera"]
+            hz = (c["muestras"] - 1) / dt if dt > 0 else 0.0   # frecuencia efectiva (tiempos reales de llegada)
             if 35 <= hz <= 65:
                 print(f"  [OK    ] {role:<8} {c['muestras']:4d} muestras (~{hz:5.1f} Hz)")
                 ok += 1
