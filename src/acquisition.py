@@ -1,18 +1,12 @@
 """
 acquisition.py — Adquisición en consola de 4 IMUs WT9011DCL.
 Protocolo: 3 clases x 3 velocidades x 3 repeticiones = 27 trials por sujeto.
-Sin cronómetro ni distancia: la velocidad es una instrucción.
 
-Uso:  python acquisition.py                          -> adquisición real
-      python acquisition.py --simular                -> prueba SIN sensores (datos sintéticos)
-      python acquisition.py --simular --rapido 10    -> igual, pero 10 veces más rápido
-(Los MAC de los sensores se obtienen con `python wt9011.py` y se escriben en config.py)
+Uso:  python acquisition.py
+Los MAC de los sensores se obtienen con `python test_multi_ble.py` y se escriben en config.py
 """
 import asyncio
 import math
-import random
-import struct
-import sys
 import time
 
 import pandas as pd
@@ -20,106 +14,34 @@ from bleak import BleakClient, BleakScanner
 
 try:
     from src.config import (
-        FS, SENSOR_ROLES, SENSOR_COLS, PACKET_HEADER,
-        UUID_DATOS, DATA_RAW_DIR, DISCARD_INITIAL_SECONDS,
-        CLASES, VARIANTES, DURACION_TRIAL_S, CALIBRACION_ESTATICA_S, SUJETO,
+        FS, SENSOR_ROLES, SENSOR_COLS, UUID_DATOS, DATA_RAW_DIR,
+        DISCARD_INITIAL_SECONDS, CLASES, VARIANTES,
+        VARIANTES_ES, INSTRUCCIONES,
+        DURACION_TRIAL_S, CALIBRACION_ESTATICA_S, SUJETO,
     )
     from src.wt9011 import decodificar
 except ImportError:
     from config import (
-        FS, SENSOR_ROLES, SENSOR_COLS, PACKET_HEADER,
-        UUID_DATOS, DATA_RAW_DIR, DISCARD_INITIAL_SECONDS,
-        CLASES, VARIANTES, DURACION_TRIAL_S, CALIBRACION_ESTATICA_S, SUJETO,
+        FS, SENSOR_ROLES, SENSOR_COLS, UUID_DATOS, DATA_RAW_DIR,
+        DISCARD_INITIAL_SECONDS, CLASES, VARIANTES,
+        VARIANTES_ES, INSTRUCCIONES,
+        DURACION_TRIAL_S, CALIBRACION_ESTATICA_S, SUJETO,
     )
     from wt9011 import decodificar
 
-SIMULAR = "--simular" in sys.argv
-FACTOR_VELOCIDAD = 1.0
-if "--rapido" in sys.argv:
-    FACTOR_VELOCIDAD = float(sys.argv[sys.argv.index("--rapido") + 1])
+COLA_S = 2
+DURACION_TOTAL_S = DISCARD_INITIAL_SECONDS + DURACION_TRIAL_S + COLA_S
 
-# En simulación se guarda en otra carpeta para no mezclar datos falsos con los reales
-CARPETA_DATOS = DATA_RAW_DIR.parent / "raw_simulado" if SIMULAR else DATA_RAW_DIR
+CARPETA_DATOS = DATA_RAW_DIR
 CARPETA_CALIB = CARPETA_DATOS / "calibracion"
 CARPETA_DATOS.mkdir(parents=True, exist_ok=True)
 CARPETA_CALIB.mkdir(parents=True, exist_ok=True)
-
-# Cada grabación = [tap inicial + arranque] + [tramo de 25 s] + [cola con el tap final]
-COLA_S = 2
-DURACION_TOTAL_S = DISCARD_INITIAL_SECONDS + DURACION_TRIAL_S + COLA_S
-UMBRAL_TAP_G = 0.5      # amplitud mínima para considerar que hubo un tap
-DESFASE_MAX_S = 0.10    # desfase máximo tolerado entre sensores
-
-# Nomenclatura del protocolo: SXX_[waist|thigh|calf|foot]_[normal|tandem|tiptoe]_[slow|comfortable|fast]_rYY.csv
-NOMBRE_CLASE = {"normal": "normal", "tandem": "tandem", "puntillas": "tiptoe"}
-NOMBRE_VARIANTE = {"lenta": "slow", "comoda": "comfortable", "rapida": "fast"}
-
-
-# ---------- Sensores simulados (solo para probar el flujo sin hardware) ----------
-class ClienteSimulado:
-    """
-    Imita a BleakClient: genera paquetes de 20 bytes con una caminata sintética
-    (taps cerca de t = 0.5 s y t = 27.5 s) y los entrega al callback, como haría el sensor real.
-    """
-    DESFASE_S = {"foot": 0.00, "calf": 0.02, "thigh": 0.04, "waist": 0.06}   # retraso de cada sensor
-
-    def __init__(self, role: str):
-        self.role = role
-        self.is_connected = False
-        self._tarea = None
-
-    async def connect(self):
-        self.is_connected = True
-
-    async def disconnect(self):
-        self.is_connected = False
-
-    async def start_notify(self, _uuid, callback):
-        self._tarea = asyncio.create_task(self._generar(callback))
-
-    async def stop_notify(self, _uuid):
-        if self._tarea:
-            self._tarea.cancel()
-            self._tarea = None
-
-    def _paquete(self, t: float) -> bytes:
-        t -= self.DESFASE_S.get(self.role, 0.0)
-        caminando = DISCARD_INITIAL_SECONDS <= t < DISCARD_INITIAL_SECONDS + DURACION_TRIAL_S
-        ay = 1.0 + (0.3 * math.sin(2 * math.pi * 1.8 * t) if caminando else 0.0)
-        ax = 0.2 * math.sin(2 * math.pi * 0.9 * t) if caminando else 0.0
-        az = 0.0
-        gx = 50 * math.sin(2 * math.pi * 0.9 * t) if caminando else 0.0
-        tap = (0.5 <= t < 0.54) or (27.5 <= t < 27.54)
-        if tap:
-            az += 2.0
-        vals = [ax, ay, az]
-        vals = [v + random.gauss(0, 0.01) for v in vals]
-        acc_raw = [int(v / 16 * 32768) for v in vals]
-        giro_raw = [int((g + random.gauss(0, 0.5)) / 2000 * 32768) for g in (gx, 0.0, 0.0)]
-        return bytes(PACKET_HEADER) + struct.pack("<6h", *acc_raw, *giro_raw) + bytes(6)
-
-    async def _generar(self, callback):
-        t0 = time.perf_counter()
-        enviadas = 0
-        while True:
-            debidas = int((time.perf_counter() - t0) * FS * FACTOR_VELOCIDAD)
-            while enviadas < debidas:
-                callback(None, bytearray(self._paquete(enviadas / FS)))
-                enviadas += 1
-            await asyncio.sleep(0.01)
 
 
 # ---------- Conexión a los 4 sensores ----------
 async def conectar_todos() -> dict[str, BleakClient]:
     """Conecta a los sensores con MAC configurada. Devuelve {role: client}."""
     clients: dict[str, BleakClient] = {}
-    if SIMULAR:
-        print(f"*** MODO SIMULACIÓN (x{FACTOR_VELOCIDAD:g}): sensores virtuales, se guarda en {CARPETA_DATOS} ***")
-        for cfg in SENSOR_ROLES:
-            clients[cfg["role"]] = ClienteSimulado(cfg["role"])
-            await clients[cfg["role"]].connect()
-            print(f"  OK {cfg['role']} (simulado)")
-        return clients
     print("Buscando sensores...")
     for cfg in SENSOR_ROLES:
         role, addr = cfg["role"], cfg.get("address")
@@ -151,6 +73,13 @@ async def reconectar(clients: dict[str, BleakClient]) -> None:
         if not client.is_connected:
             print(f"Reconectando {role}...")
             await client.connect()
+
+
+async def cuenta_regresiva(segundos: int = 3) -> None:
+    """Imprime una cuenta regresiva por consola sin bloquear el bucle de asyncio."""
+    for s in range(segundos, 0, -1):
+        print(f"{s}...", end=" ", flush=True)
+        await asyncio.sleep(1)
 
 
 # ---------- Lectura multi-sensor con auto-stop ----------
@@ -200,28 +129,17 @@ async def leer_multi(clients: dict[str, BleakClient], segundos: int) -> dict[str
     }
 
 
-# ---------- Protocolo ----------
-INSTRUCCIONES = {
-    "normal":    "Camina en línea recta",
-    "tandem":    "Camina talón-punta en línea recta",
-    "puntillas": "Camina de puntillas",
-}
-VARIANTE_TXT = {"lenta": "LENTO", "comoda": "NORMAL", "rapida": "RÁPIDO"}
-
-
+# ---------- Protocolo y archivos ----------
 def construir_protocolo() -> pd.DataFrame:
-    """
-    3 clases x 3 variantes x 3 reps. Se completa una vuelta (cada clase con sus 3
-    variantes) y luego se repite la vuelta: repetición -> clase -> variante.
-    Alternar clases y velocidades reduce la fatiga y favorece la variabilidad.
-    """
     filas = []
     for rep in range(1, 4):
-        for clase in CLASES:
-            for var in VARIANTES:
+        for clase in CLASES:              # "normal" | "tandem" | "tiptoe"
+            for var in VARIANTES:         # "slow" | "comfortable" | "fast"
                 filas.append({
-                    "clase": clase, "variante": var, "repeticion": rep,
-                    "instruccion": f"{INSTRUCCIONES[clase]} a paso {VARIANTE_TXT[var]}",
+                    "clase": clase,
+                    "variante": var,
+                    "repeticion": rep,
+                    "instruccion": f"{INSTRUCCIONES[clase]} a paso {VARIANTES_ES[var].upper()}",
                     "duracion_s": DURACION_TRIAL_S,
                 })
     return pd.DataFrame(filas).reset_index(drop=True)
@@ -238,9 +156,9 @@ def mostrar_protocolo() -> None:
 
 
 def _archivo(toma, role: str):
+    # Nomenclatura: SXX_[waist|thigh|calf|foot]_[normal|tandem|tiptoe]_[slow|comfortable|fast]_rYY.csv
     return CARPETA_DATOS / (
-        f"{SUJETO}_{role}_{NOMBRE_CLASE[toma.clase]}_{NOMBRE_VARIANTE[toma.variante]}"
-        f"_r{toma.repeticion:02d}.csv"
+        f"{SUJETO}_{role}_{toma.clase}_{toma.variante}_r{toma.repeticion:02d}.csv"
     )
 
 
@@ -261,29 +179,7 @@ def calibracion_pendiente(roles: list[str]) -> bool:
     return any(not _archivo_calibracion(role).exists() for role in roles)
 
 
-# ---------- Verificación de sincronía (taps) ----------
-def verificar_sync(datos: dict[str, pd.DataFrame]) -> None:
-    """Ubica el tap inicial y final en cada sensor y reporta el desfase entre ellos."""
-    ventanas = {
-        "inicial": (0, DISCARD_INITIAL_SECONDS),
-        "final": (DISCARD_INITIAL_SECONDS + DURACION_TRIAL_S, DURACION_TOTAL_S),
-    }
-    for nombre, (a, b) in ventanas.items():
-        picos = {}
-        for role, df in datos.items():
-            seg = df.iloc[int(a * FS):int(b * FS)]
-            norma = (seg[["ax", "ay", "az"]] ** 2).sum(axis=1) ** 0.5
-            desv = (norma - norma.median()).abs()
-            picos[role] = (desv.idxmax() / FS, desv.max())   # (segundo del tap, amplitud en g)
-        tiempos = [t for t, _ in picos.values()]
-        desfase = max(tiempos) - min(tiempos)
-        detalle = " | ".join(f"{r} {t:.2f}s ({amp:.1f}g)" for r, (t, amp) in picos.items())
-        print(f"Tap {nombre}: {detalle} | desfase máx {desfase*1000:.0f} ms")
-        if desfase > DESFASE_MAX_S or any(amp < UMBRAL_TAP_G for _, amp in picos.values()):
-            print("  <-- REVISAR: tap débil o sensores desfasados")
-
-
-# ---------- Calibración estática (una vez por sujeto) ----------
+# ---------- Calibración y Grabación ----------
 async def grabar_calibracion(clients) -> None:
     print("=" * 70)
     print(f"  Calibración estática sujeto {SUJETO}  ({CALIBRACION_ESTATICA_S} s)")
@@ -293,9 +189,7 @@ async def grabar_calibracion(clients) -> None:
     while True:
         input("Cuando el sujeto esté quieto, Enter...")
         await reconectar(clients)
-        for s in (3, 2, 1):
-            print(f"{s}...", end=" ", flush=True)
-            await asyncio.sleep(1)
+        await cuenta_regresiva(3)
         print("Quieto. Calibrando:", end=" ", flush=True)
         try:
             datos = await leer_multi(clients, CALIBRACION_ESTATICA_S)
@@ -308,7 +202,6 @@ async def grabar_calibracion(clients) -> None:
     print(f"\nCalibración guardada en {CARPETA_CALIB}\n")
 
 
-# ---------- Grabación ----------
 async def grabar_toma(clients, numero: int) -> None:
     toma = PROTOCOLO.loc[numero]
     print("=" * 70)
@@ -321,11 +214,8 @@ async def grabar_toma(clients, numero: int) -> None:
     while True:
         input("Cuando estén listos, Enter...")
         await reconectar(clients)
-        for s in (3, 2, 1):
-            print(f"{s}...", end=" ", flush=True)
-            await asyncio.sleep(1)
-        print("¡YA! TAP inicial y comienza a caminar. TAP final cuando la cuenta marque 2. Grabando:",
-              end=" ", flush=True)
+        await cuenta_regresiva(3)
+        print("¡YA! Comienza a caminar. Grabando:", end=" ", flush=True)
 
         try:
             datos = await leer_multi(clients, DURACION_TOTAL_S)
@@ -339,9 +229,7 @@ async def grabar_toma(clients, numero: int) -> None:
     for role, df in datos.items():
         assert len(df) == esperadas, f"{role}: {len(df)} muestras, esperaba {esperadas}"
 
-    verificar_sync(datos)
-
-    # Se guarda la grabación completa (con ambos taps para sincronizar).
+    # Se guarda la grabación completa.
     # en_trial = 1 solo en el tramo de 25 s que se usa para el análisis.
     i0 = DISCARD_INITIAL_SECONDS * FS
     i1 = i0 + int(toma.duracion_s * FS)
