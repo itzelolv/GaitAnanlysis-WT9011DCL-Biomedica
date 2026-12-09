@@ -3,6 +3,7 @@ scipy
 pandas
 scikit-learn
 matplotlib
+seaborn
 bleak
 joblib
 PyQt6
