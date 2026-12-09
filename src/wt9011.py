@@ -1,6 +1,6 @@
 """
 wt9011.py Sobre el sensor WitMotion WT9011DCL. Funciones para no duplicar la decodificación
-Se llama para la adquisición de datos desde consola (acquisition.py) y desde GUI (sensor_ble.py).
+Se llama para la adquisición de datos desde consola (acquisition.py) y en sensor_ble.py.
 
 Uso como script:  python wt9011.py -> escanea y lista los sensores (para obtener sus MAC)
 """
@@ -55,7 +55,7 @@ def decodificar(datos: bytearray) -> list[list[float]]:
 
 
 async def escanear_sensores(timeout: int = 8) -> None:
-    """Lista los sensores WitMotion cercanos con su MAC y RSSI (para llenar config.py)."""
+    """Lista los sensores WitMotion cercanos con su MAC y RSSI"""
     print(f"Escaneando dispositivos Bluetooth durante {timeout} s...")
     encontrados = await BleakScanner.discover(timeout=timeout, return_adv=True)
     for direccion, (d, anuncio) in encontrados.items():
