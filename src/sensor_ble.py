@@ -56,9 +56,7 @@ class BLEScannerWorker(QThread):
 class BLEStreamWorker(QThread):
     """Hilo de transmisión BLE en tiempo real desde un sensor WT9011DCL."""
 
-    # Emite (role, address, tiempo_relativo_s, ax, ay, az, gx, gy, gz)
     sample_received = pyqtSignal(tuple)
-    # Emite (role, address, mensaje, esta_conectado)
     status_changed = pyqtSignal(str, str, str, bool)
 
     def __init__(self, address: str, role: str = "sensor", t_ref: float | None = None, parent=None):
