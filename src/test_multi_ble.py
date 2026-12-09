@@ -106,8 +106,7 @@ async def identificar_sensor(mapeo: dict[str, str]) -> None:
     print("\n" + "-" * 60)
     print(f"  ROL: {role}")
     print("-" * 60)
-    print("  AHORA:")
-    print(f"    1. Enciende solo el sensor que asignaste a '{role}'.")
+    print(f"   Enciende solo el sensor que asignaste a '{role}'.")
     input("\n  Pulsa Enter cuando esté listo...")
 
     encontrados = await escanear(timeout=8.0)
@@ -128,7 +127,7 @@ async def identificar_sensor(mapeo: dict[str, str]) -> None:
         print(f"\n  Se detectaron {len(encontrados)} sensores (debería haber SOLO uno):")
         for i, (nombre, mac, rssi) in enumerate(encontrados, 1):
             print(f"    {i}) {nombre:<22s} {mac}   {rssi} dBm")
-        print("\n  APAGA los demás y vuelve a intentar, o elige uno:")
+        print("\n  Apaga los demás y vuelve a intentar, o elige uno:")
         opcion = input("  Número del sensor correcto (Enter para cancelar): ").strip()
         if not opcion or not opcion.isdigit():
             print("  Cancelado.")
@@ -150,7 +149,7 @@ async def identificar_sensor(mapeo: dict[str, str]) -> None:
 # ---------------- Prueba de conectividad simultánea ----------------
 async def leer_sensor(role: str, address: str, duracion: float, t_ref: float, contadores: dict):
     buffer = bytearray()
-    contadores[role] = {"muestras": 0, "conectado": False, "t_primera": None, "t_ultima": None}
+    contadores[role] = {"muestras": 0, "conectado": False}
 
     def on_data(_sender, data: bytearray):
         buffer.extend(data)
@@ -168,10 +167,6 @@ async def leer_sensor(role: str, address: str, duracion: float, t_ref: float, co
             muestra = decodificar_paquete_wt9011(paquete)
             if muestra is not None:
                 contadores[role]["muestras"] += 1
-                ahora = time.perf_counter()
-                if contadores[role]["t_primera"] is None:
-                    contadores[role]["t_primera"] = ahora
-                contadores[role]["t_ultima"] = ahora
                 ax, ay, az, gx, gy, gz = muestra
                 t_rel = time.perf_counter() - t_ref
                 if contadores[role]["muestras"] % 10 == 1:
@@ -215,7 +210,6 @@ async def probar_simultaneo(mapeo: dict[str, str]) -> None:
         print(f"    - {s['role']:<8} {s['address']}")
 
     print("    Enciende todos los sensores")
-    print("    Verifica que no esten conectados a otro dispositivo")
     input("\n  Pulsa Enter para comenzar...")
 
     t_ref = time.perf_counter()
@@ -237,8 +231,7 @@ async def probar_simultaneo(mapeo: dict[str, str]) -> None:
             continue
         c = contadores.get(role, {"muestras": 0, "conectado": False})
         if c["conectado"] and c["muestras"] > 0:
-            dt = c["t_ultima"] - c["t_primera"]
-            hz = (c["muestras"] - 1) / dt if dt > 0 else 0.0   # frecuencia efectiva (tiempos reales de llegada)
+            hz = c["muestras"] / DURACION_PRUEBA_S
             if 35 <= hz <= 65:
                 print(f"  [OK    ] {role:<8} {c['muestras']:4d} muestras (~{hz:5.1f} Hz)")
                 ok += 1
@@ -252,9 +245,7 @@ async def probar_simultaneo(mapeo: dict[str, str]) -> None:
     print(f"\n  {ok}/{len(sensores)} sensores OK en simultáneo.")
 
     if ok < len(sensores):
-        print("\n  Si alguno falló en simultáneo pero individualmente funciona,")
-        print("  suele ser límite de conexiones BLE del adaptador del equipo.")
-        print("  Prueba en otro equipo o reparte los sensores en 2 equipos.")
+        print("\n  Revisar conectividad BLE o reintentar")
 
     # Bloque para copiar a config.py
     print("\n" + "-" * 60)
@@ -270,7 +261,7 @@ async def probar_simultaneo(mapeo: dict[str, str]) -> None:
 # ---------------- Menú principal ----------------
 async def main():
     print("=" * 70)
-    print("  TEST MULTI-SENSOR WT9011DCL")
+    print(" TEST MULTI-SENSOR WT9011DCL")
     print("=" * 70)
 
     mapeo = cargar_mapeo()
