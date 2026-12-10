@@ -312,11 +312,22 @@ def main():
     # ---- D. TABLA DE PARÁMETROS BIOMECÁNICOS ----
     print("\n5. Exportando tabla de parámetros biomecánicos...")
     if all(col in dataset.columns for col in COLS_BIOMECANICAS):
-        # Agrupar por movimiento y variante para ver los promedios
+    # 1) Tabla completa por movimiento y variante (para tus resultados y gráficas)
         tabla_bio = dataset.groupby(["movimiento", "variante"])[COLS_BIOMECANICAS].mean().reset_index()
         ruta_bio = RESULTS_DIR / "tabla_parametros_biomecanicos.csv"
         tabla_bio.to_csv(ruta_bio, index=False)
         print(f"   -> Tabla guardada en: {ruta_bio}")
+
+    # 2) Referencia global normal (media y std de toda la clase 'normal' para la GUI)
+        df_norm = dataset[dataset["movimiento"] == "normal"][COLS_BIOMECANICAS]
+        ref_normal = pd.DataFrame({
+            "metrica": COLS_BIOMECANICAS,
+            "media": df_norm.mean().values,
+            "std": df_norm.std().values
+    })
+        ruta_ref = RESULTS_DIR / "referencia_normal.csv"
+        ref_normal.to_csv(ruta_ref, index=False)
+        print(f"   -> Referencia normal guardada en: {ruta_ref}")
 
     print("\n¡Proceso terminado! Revisa la carpeta 'results/' y 'results/figures/'.")
 
