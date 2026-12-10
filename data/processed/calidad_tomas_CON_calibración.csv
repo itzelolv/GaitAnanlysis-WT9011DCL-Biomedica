@@ -1,0 +1,23 @@
+sujeto,clase,variante,rep,estado,aviso
+S01,calibracion,foot,,revisar,la gravedad está a 118° del eje Y: no se alineó
+S02,calibracion,foot,,revisar,la gravedad está a 106° del eje Y: no se alineó
+S03,calibracion,foot,,revisar,la gravedad está a 130° del eje Y: no se alineó
+S04,calibracion,foot,,revisar,la gravedad está a 124° del eje Y: no se alineó
+S05,calibracion,foot,,revisar,la gravedad está a 131° del eje Y: no se alineó
+S06,calibracion,foot,,revisar,la gravedad está a 104° del eje Y: no se alineó
+S07,calibracion,foot,,revisar,la gravedad está a 116° del eje Y: no se alineó
+S08,calibracion,foot,,revisar,la gravedad está a 136° del eje Y: no se alineó
+S09,calibracion,foot,,revisar,la gravedad está a 115° del eje Y: no se alineó
+S10,calibracion,foot,,revisar,la gravedad está a 115° del eje Y: no se alineó
+S11,calibracion,foot,,revisar,la gravedad está a 120° del eje Y: no se alineó
+S12,calibracion,foot,,revisar,la gravedad está a 127° del eje Y: no se alineó
+S13,calibracion,foot,,revisar,la gravedad está a 130° del eje Y: no se alineó
+S14,calibracion,foot,,revisar,la gravedad está a 119° del eje Y: no se alineó
+S15,calibracion,foot,,revisar,la gravedad está a 130° del eje Y: no se alineó
+S16,calibracion,waist,,revisar,el sujeto se movió durante la calibración
+S16,calibracion,thigh,,revisar,el sujeto se movió durante la calibración
+S16,calibracion,foot,,revisar,la gravedad está a 131° del eje Y: no se alineó
+S17,calibracion,foot,,revisar,la gravedad está a 136° del eje Y: no se alineó
+S18,calibracion,calf,,revisar,la gravedad está a 169° del eje Y: no se alineó
+S18,calibracion,foot,,revisar,la gravedad está a 127° del eje Y: no se alineó
+S19,calibracion,foot,,revisar,la gravedad está a 122° del eje Y: no se alineó
