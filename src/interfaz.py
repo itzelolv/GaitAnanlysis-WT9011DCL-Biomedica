@@ -305,8 +305,10 @@ class DialogoAsignacionSensores(QDialog):
             previo = (mapa_previo or {}).get(rol, "")
             if previo:
                 idx = combo.findData(previo)
-                if idx >= 0:
-                    combo.setCurrentIndex(idx)
+                if idx < 0:
+                    combo.addItem(f"Guardado   {previo}", previo)
+                    idx = combo.findData(previo)
+                combo.setCurrentIndex(idx)
 
             self.combos[rol] = combo
             grid.addWidget(lbl_rol, fila, 0)
@@ -371,6 +373,7 @@ class WorkerBLE(QObject):
 
     async def _conectar_y_escuchar(self):
         clientes = {}
+        errores = {}
         buffers_bytes = {rol: bytearray() for rol in ROLES}
         try:
             for rol in ROLES:
@@ -382,8 +385,9 @@ class WorkerBLE(QObject):
                 self.estado_sensor.emit(rol, "Buscando")
 
                 try:
-                    device = await BleakScanner.find_device_by_address(mac, timeout=15.0)
+                    device = await BleakScanner.find_device_by_address(mac, timeout=20.0)
                     if not device:
+                        errores[rol] = f"no apareció en 20 s ({mac})"
                         self.estado_sensor.emit(rol, "No encontrado")
                         continue
 
@@ -391,9 +395,12 @@ class WorkerBLE(QObject):
                     await client.connect()
 
                     if not client.is_connected:
+                        errores[rol] = f"no quedó conectado ({mac})"
                         self.estado_sensor.emit(rol, "Error")
                         continue
-                except Exception:
+                except Exception as e:
+                    errores[rol] = f"{e} ({mac})"
+                    print(f"[ERROR] {rol} ({mac}): {e}")
                     self.estado_sensor.emit(rol, "Error")
                     continue
 
@@ -411,8 +418,11 @@ class WorkerBLE(QObject):
 
             faltantes = [r for r in ROLES if r not in clientes]
             if faltantes:
-                nombres = ", ".join(ETIQUETAS_ES.get(r, r) for r in faltantes)
-                raise ConnectionError(f"Sin conexión en: {nombres}")
+                detalle = "\n".join(
+                    f"{ETIQUETAS_ES.get(r, r)}: {errores.get(r, 'sin dirección asignada')}"
+                    for r in faltantes
+                )
+                raise ConnectionError(f"Sin conexión en:\n{detalle}")
 
             self.conectado_todo.emit(True)
 
@@ -445,7 +455,9 @@ class MonitorMarchaWindow(QMainWindow):
         self.df_ref = self._cargar_referencias()
 
         # Guarda la asignación {rol: direccion} elegida por el usuario
-        self.mapa_sensores: dict[str, str] = {}
+        self.mapa_sensores: dict[str, str] = {
+            info["role"]: info.get("address") or "" for info in SENSOR_ROLES
+        }
         self.hilo_escaneo: HiloEscaneo | None = None
 
         # Buffer de 30 segundos para permitir grabar tomas en vivo

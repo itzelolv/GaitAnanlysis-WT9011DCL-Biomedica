@@ -20,7 +20,7 @@ DESCARTE_INICIO_S = 5
 DESCARTE_FINAL_S = 5
 
 # Calibración estática (data/raw/calibracion/SXX_[rol]_calib.csv)
-USAR_CALIBRACION = False        # se puede actiavr la calibración, lo que sea mas conveniente. 
+USAR_CALIBRACION = False         # se puede actiavr la calibración, lo que sea mas conveniente. 
 ALINEAR_GRAVEDAD = True        # gira cada sensor para que la gravedad en reposo quede en el eje Y
 ANGULO_MAX_ALINEAR_DEG = 30    # si la gravedad está a más de esto del eje Y, no se alinea (y se avisa)
 
@@ -201,12 +201,12 @@ def extraer_caracteristicas_ventana(ventana_6ejes: np.ndarray, fs: float = FS) -
     return np.array(feats, dtype=np.float64)
 
 # =====================================================================
-# 4. PARÁMETROS BIOMECÁNICOS (TUS FÓRMULAS)
+# 4. PARÁMETROS BIOMECÁNICOS
 # =====================================================================
 def calcular_biomecanica_trial(dict_dfs: dict[str, pd.DataFrame], fs: float = FS) -> dict[str, float]:
     """
     Calcula las métricas de marcha que no dependen de la estatura ni de la longitud de la pierna
-    (cadencia, apoyo/balanceo, simetría y ROM), sin doble integración.
+    (cadencia, apoyo/balanceo, simetría y ROM)
     """
     dt = 1.0 / fs
     acc_waist_v = dict_dfs["waist"]["ay"].to_numpy() * 9.80665
